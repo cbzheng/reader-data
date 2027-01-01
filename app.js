@@ -209,12 +209,15 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('pointerover', e => { const t = e.target.closest?.('[data-tip]'), p = $('#tip'); if (p.className === 'toast') return; if (!t) { p.className = ''; return; } p.textContent = t.dataset.tip; p.className = 'on'; const r = t.getBoundingClientRect(); p.style.left = Math.min(innerWidth - p.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - p.offsetWidth / 2)) + 'px'; p.style.top = r.top - p.offsetHeight - 6 + 'px'; });
 addEventListener('popstate', () => { parse(); render(); }); addEventListener('hashchange', () => { parse(); render(); });
-const load = async (f, n = 0) => { // try again, up to three times, when no byte arrives for 15 seconds; a slow line that still moves is left alone
-  const a = new AbortController(); let w; const beat = () => { clearTimeout(w); w = setTimeout(() => a.abort(), 15000); }; beat();
-  try { const r = await fetch(`data/${f}.json`, { signal: a.signal }); if (!r.ok) throw new Error(r.status); const s = r.body.getReader(), d = new TextDecoder(); let t = ''; for (;;) { const { done, value } = await s.read(); if (done) break; beat(); t += d.decode(value, { stream: true }); } return JSON.parse(t + d.decode()); } catch (e) { if (n < 2) return load(f, n + 1); throw e; } finally { clearTimeout(w); } };
+const ds = document.documentElement.dataset, [nOurs, nPsych] = ds.parts.split(',').map(Number);
+// One small file. If it has not arrived after 4 seconds, ask again and take whichever copy comes first. The address carries a version, so a copy kept by the browser can be used at once.
+const load = f => new Promise((ok, no) => { let n = 0, over = false, t; const all = [], end = (g, v) => { if (over) return; over = true; clearTimeout(t); all.forEach(a => a.abort()); g(v); };
+  const ask = () => { clearTimeout(t); if (over) return; if (n === 6) return end(no, new Error(`${f}: no answer`)); const k = n++, a = new AbortController(); all.push(a); t = setTimeout(ask, 4000 + 2000 * k);
+    fetch(`data/${f}.json?v=${ds.v}${k ? `&r=${k}` : ''}`, { signal: a.signal, cache: 'force-cache' }).then(r => r.ok ? r.text() : Promise.reject(Object.assign(new Error(`${f}: ${r.status}`), { final: 1 }))).then(s => { const v = JSON.parse(s); all.splice(all.indexOf(a), 1); end(ok, v); }).catch(e => { if (over) return; if (e.final) end(no, e); else { clearTimeout(t); t = setTimeout(ask, 800); } }); }; ask(); });
+const list = (f, n) => Promise.all(Array.from({ length: n }, (_, i) => load(`parts/${f}-${i}`))).then(a => a.flat());
 const put = (c, items) => { c.items = items; c.all = {}; items.forEach(x => { x.key = c.pre + x.id; x.hay = [x.id, x.zh, x.en, ...(x.read || []), ...x.did, ...x.find, x.paper?.title, x.paper?.authors, x.paper?.venue, x.theme && both(L.theme[x.theme]), x.domain && both(L.domain[x.domain])].join(' ').toLowerCase(); }); for (const k in c.facets) { c.all[k] = {}; items.forEach(x => c.facets[k](x).forEach(v => c.all[k][v] = (c.all[k][v] || 0) + 1)); } c.ready = true; };
 const fail = c => e => { c.failed = true; console.error(e); render(); };
 parse(); render();
-const first = Promise.all([load('ours'), load('meta')]).then(([o, m]) => { META = m; put(C.data, o); render(); });
+const first = Promise.all([list('ours', nOurs), load('meta')]).then(([o, m]) => { META = m; put(C.data, o); render(); });
 first.catch(fail(C.data));
-(S.page === 'data' ? first.then(() => load('psych201')) : load('psych201')).then(async p => { await first; put(C.p201, p); if (S.page !== 'data') render(); }).catch(fail(C.p201)); // the page that is open loads first
+(S.page === 'data' ? first.then(() => list('psych201', nPsych)) : list('psych201', nPsych)).then(async p => { await first; put(C.p201, p); if (S.page !== 'data') render(); }).catch(fail(C.p201)); // the page that is open loads first

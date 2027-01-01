@@ -10,6 +10,7 @@ https://cbzheng.github.io/reader-data/
 |-|-|
 | `data/ours.json` | 250 条目录（8 条只有介绍） · 250 entries (8 with a description only) |
 | `data/psych201.json` | Psych-201 的 150 项研究 · 150 studies |
+| `data/parts/` | 同样的内容，切成小块供网页加载 · The same content in small pieces for the page |
 | `index.html`, `app.js`, `labels.js`, `style.css` | 网页，没有依赖 · The page, no dependencies |
 
 例子的版权属于原作者，许可写在每个例子下方。说明由 AI 根据论文摘要和数据写成，引用前请核对原文。
