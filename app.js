@@ -173,6 +173,7 @@ function nav() { const n = Object.values(N.items).filter(x => x.text).length; $(
 let drawn = null;
 function render() {
   const d = document.documentElement; d.lang = d.dataset.lang === 'en' ? 'en' : 'zh-CN'; $$('#lang button').forEach(e => e.setAttribute('aria-pressed', e.dataset.l === d.dataset.lang)); nav();
+  const wait = S.page === 'data' ? [C.data] : [C.data, C.p201]; if (wait.some(c => !c.ready)) { const bad = wait.some(c => c.failed); $('#main').innerHTML = `<div class="empty" role="status"><b>${b(bad ? ['数据没有加载成功', 'The data did not load'] : ['正在加载…', 'Loading…'])}</b>${bad ? `<p>${b(['请刷新页面再试。', 'Please reload the page.'])}</p>` : ''}</div>`; drawn = null; return; }
   const k = S.page + d.dataset.lang; if (C[S.page] && drawn === k && $('#list')) refresh(); else { ({ compare, notes }[S.page] || browse)(); if (drawn && !drawn.startsWith(S.page)) scrollTo(0, 0); } drawn = k;
   document.title = `${say(S.page === 'p201' ? ['Psych-201', 'Psych-201'] : U[S.page])} · ${say(['读者数据', 'Reader Data'])}`; panel();
 }
@@ -208,10 +209,11 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('pointerover', e => { const t = e.target.closest?.('[data-tip]'), p = $('#tip'); if (p.className === 'toast') return; if (!t) { p.className = ''; return; } p.textContent = t.dataset.tip; p.className = 'on'; const r = t.getBoundingClientRect(); p.style.left = Math.min(innerWidth - p.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - p.offsetWidth / 2)) + 'px'; p.style.top = r.top - p.offsetHeight - 6 + 'px'; });
 addEventListener('popstate', () => { parse(); render(); }); addEventListener('hashchange', () => { parse(); render(); });
-(async () => {
-  try {
-    const [o, p, m] = await Promise.all(['ours', 'psych201', 'meta'].map(f => fetch(`data/${f}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }))); META = m;
-    for (const [c, items] of [[C.data, o], [C.p201, p]]) { c.items = items; c.all = {}; items.forEach(x => { x.key = c.pre + x.id; x.hay = [x.id, x.zh, x.en, ...(x.read || []), ...x.did, ...x.find, x.paper?.title, x.paper?.authors, x.paper?.venue, x.theme && both(L.theme[x.theme]), x.domain && both(L.domain[x.domain])].join(' ').toLowerCase(); }); for (const k in c.facets) { c.all[k] = {}; items.forEach(x => c.facets[k](x).forEach(v => c.all[k][v] = (c.all[k][v] || 0) + 1)); } }
-    parse(); render();
-  } catch (e) { $('#main').innerHTML = `<div class="empty"><b>${b(['数据没有加载成功', 'The data did not load'])}</b><p>${b(['请刷新页面再试。', 'Please reload the page.'])}</p></div>`; console.error(e); }
-})();
+const load = async (f, n = 0) => { // a slow line can stall: try again after 12 seconds, three times
+  const a = new AbortController(), w = setTimeout(() => a.abort(), 12000 * (n + 1)); try { const r = await fetch(`data/${f}.json`, { signal: a.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } catch (e) { if (n < 2) return load(f, n + 1); throw e; } finally { clearTimeout(w); } };
+const put = (c, items) => { c.items = items; c.all = {}; items.forEach(x => { x.key = c.pre + x.id; x.hay = [x.id, x.zh, x.en, ...(x.read || []), ...x.did, ...x.find, x.paper?.title, x.paper?.authors, x.paper?.venue, x.theme && both(L.theme[x.theme]), x.domain && both(L.domain[x.domain])].join(' ').toLowerCase(); }); for (const k in c.facets) { c.all[k] = {}; items.forEach(x => c.facets[k](x).forEach(v => c.all[k][v] = (c.all[k][v] || 0) + 1)); } c.ready = true; };
+const fail = c => e => { c.failed = true; console.error(e); render(); };
+parse(); render();
+const first = Promise.all([load('ours'), load('meta')]).then(([o, m]) => { META = m; put(C.data, o); render(); });
+first.catch(fail(C.data));
+(S.page === 'data' ? first.then(() => load('psych201')) : load('psych201')).then(async p => { await first; put(C.p201, p); if (S.page !== 'data') render(); }).catch(fail(C.p201)); // the page that is open loads first
