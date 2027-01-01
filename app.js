@@ -209,8 +209,9 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('pointerover', e => { const t = e.target.closest?.('[data-tip]'), p = $('#tip'); if (p.className === 'toast') return; if (!t) { p.className = ''; return; } p.textContent = t.dataset.tip; p.className = 'on'; const r = t.getBoundingClientRect(); p.style.left = Math.min(innerWidth - p.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - p.offsetWidth / 2)) + 'px'; p.style.top = r.top - p.offsetHeight - 6 + 'px'; });
 addEventListener('popstate', () => { parse(); render(); }); addEventListener('hashchange', () => { parse(); render(); });
-const load = async (f, n = 0) => { // a slow line can stall: try again after 12 seconds, three times
-  const a = new AbortController(), w = setTimeout(() => a.abort(), 12000 * (n + 1)); try { const r = await fetch(`data/${f}.json`, { signal: a.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } catch (e) { if (n < 2) return load(f, n + 1); throw e; } finally { clearTimeout(w); } };
+const load = async (f, n = 0) => { // try again, up to three times, when no byte arrives for 15 seconds; a slow line that still moves is left alone
+  const a = new AbortController(); let w; const beat = () => { clearTimeout(w); w = setTimeout(() => a.abort(), 15000); }; beat();
+  try { const r = await fetch(`data/${f}.json`, { signal: a.signal }); if (!r.ok) throw new Error(r.status); const s = r.body.getReader(), d = new TextDecoder(); let t = ''; for (;;) { const { done, value } = await s.read(); if (done) break; beat(); t += d.decode(value, { stream: true }); } return JSON.parse(t + d.decode()); } catch (e) { if (n < 2) return load(f, n + 1); throw e; } finally { clearTimeout(w); } };
 const put = (c, items) => { c.items = items; c.all = {}; items.forEach(x => { x.key = c.pre + x.id; x.hay = [x.id, x.zh, x.en, ...(x.read || []), ...x.did, ...x.find, x.paper?.title, x.paper?.authors, x.paper?.venue, x.theme && both(L.theme[x.theme]), x.domain && both(L.domain[x.domain])].join(' ').toLowerCase(); }); for (const k in c.facets) { c.all[k] = {}; items.forEach(x => c.facets[k](x).forEach(v => c.all[k][v] = (c.all[k][v] || 0) + 1)); } c.ready = true; };
 const fail = c => e => { c.failed = true; console.error(e); render(); };
 parse(); render();
